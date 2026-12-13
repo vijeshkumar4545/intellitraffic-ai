@@ -1,0 +1,471 @@
+{% extends "base.html" %}
+{% block title %}Video Analysis{% endblock %}
+{% block page_heading %}Video Upload &amp; AI Analysis{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <!-- Left Column: Upload & Configuration -->
+  <div class="col-lg-5">
+    <div class="card-dark mb-4">
+      <div class="card-header"><i class="bi bi-cloud-arrow-up me-2 text-primary"></i>Upload Traffic Video</div>
+      <div class="card-body p-3">
+        <div class="mb-3">
+          <label class="form-label small text-secondary" for="videoTitleInput">Video Title (optional)</label>
+          <input type="text" id="videoTitleInput" class="form-control bg-dark-input" placeholder="e.g., Highway Cam Northbound">
+        </div>
+
+        <div class="dropzone mb-3" id="dropzoneArea">
+          <input type="file" id="videoFileInput" accept=".mp4,.avi,.mov" class="d-none">
+          <i class="bi bi-film fs-2 text-primary d-block mb-2"></i>
+          <div class="fw-semibold text-white">Drag &amp; drop traffic video here</div>
+          <div class="small text-secondary mt-1">or click to browse &bull; MP4, AVI, MOV (max {{ max_upload_mb }} MB)</div>
+          <div class="small text-info mt-2 d-none" id="selectedFileLabel"></div>
+        </div>
+
+        <div class="progress mb-3 d-none" id="uploadProgressWrap" style="height: 8px; background-color: #1f2937;">
+          <div class="progress-bar bg-primary" id="uploadProgressBar" style="width: 0%"></div>
+        </div>
+
+        <button type="button" class="btn btn-primary w-100 fw-semibold" id="uploadBtn" disabled>
+          <i class="bi bi-upload me-1"></i> Upload Video
+        </button>
+      </div>
+    </div>
+
+    <!-- Counting Line & Analysis Controls -->
+    <div class="card-dark mb-4">
+      <div class="card-header"><i class="bi bi-sliders2 me-2 text-warning"></i>Counting Line &amp; Run Controls</div>
+      <div class="card-body p-3">
+        <div class="mb-3">
+          <div class="d-flex justify-content-between small mb-1">
+            <label class="text-secondary" for="lineYSlider">Virtual Counting Line Position</label>
+            <span class="text-warning fw-semibold" id="lineYValueLabel">60%</span>
+          </div>
+          <input type="range" class="form-range" id="lineYSlider" min="15" max="85" value="60">
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label small text-secondary" for="directionSelect">Counting Direction</label>
+          <select id="directionSelect" class="form-select bg-dark-input">
+            <option value="both">Both Directions (Inbound &amp; Outbound)</option>
+            <option value="inbound">Inbound Only (Top to Bottom)</option>
+            <option value="outbound">Outbound Only (Bottom to Top)</option>
+          </select>
+        </div>
+
+        <div class="small text-secondary mb-3 p-2 rounded" style="background-color: #0f1624; border: 1px solid #1f2937;">
+          Active Engine: <strong class="text-white">{{ settings_obj.model_variant }}</strong> &bull;
+          Conf: <strong class="text-white">{{ settings_obj.confidence_threshold }}</strong> &bull;
+          Skip: <strong class="text-white">{{ settings_obj.frame_skip }}x</strong>
+          <a href="{% url 'accounts:settings' %}" class="ms-2 text-decoration-none">Adjust</a>
+        </div>
+
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-success flex-fill fw-semibold" id="startAnalysisBtn" {% if not selected_video %}disabled{% endif %}>
+            <i class="bi bi-play-fill me-1"></i> Start Analysis
+          </button>
+          <button type="button" class="btn btn-outline-danger flex-fill fw-semibold" id="cancelAnalysisBtn" disabled>
+            <i class="bi bi-stop-circle me-1"></i> Cancel
+          </button>
+        </div>
+
+        <div class="mt-3 d-none" id="processingStatusCard">
+          <div class="d-flex justify-content-between small mb-1">
+            <span id="jobStatusLabel" class="fw-semibold text-info">Queued</span>
+            <span id="jobProgressPct" class="text-secondary">0%</span>
+          </div>
+          <div class="progress" style="height: 10px; background-color: #1f2937;">
+            <div class="progress-bar progress-bar-striped progress-bar-animated bg-info" id="jobProgressBar" style="width: 0%"></div>
+          </div>
+          <div class="small text-muted mt-1" id="jobFrameCounter"></div>
+        </div>
+
+        <div class="alert alert-danger mt-3 py-2 small border-0 d-none" id="jobErrorAlert"></div>
+      </div>
+    </div>
+
+    {% if recent_videos %}
+    <div class="card-dark">
+      <div class="card-header">Quick Switch Recent Videos</div>
+      <div class="list-group list-group-flush">
+        {% for vid in recent_videos %}
+        <a href="{% url 'videos:analysis_detail' vid.pk %}" class="list-group-item list-group-item-action bg-transparent text-light border-secondary border-opacity-25 d-flex justify-content-between align-items-center {% if selected_video and selected_video.pk == vid.pk %}active{% endif %}">
+          <span class="text-truncate pe-2">{{ vid.title }}</span>
+          <span class="small text-secondary">{{ vid.file_size_mb }} MB</span>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Right Column: Previews & Results -->
+  <div class="col-lg-7">
+    <!-- Original Video Preview -->
+    <div class="card-dark mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Original Video Preview <span class="text-secondary fw-normal" id="previewTitleSpan"></span></span>
+        <span class="small text-secondary" id="videoMetaSpan"></span>
+      </div>
+      <div class="card-body p-3">
+        <div class="video-stage {% if not selected_video %}d-none{% endif %}" id="originalStage">
+          <video id="originalVideoPlayer" controls preload="metadata"></video>
+          <div class="counting-line-preview" id="countingLineOverlay" style="top: 60%;">
+            <span class="counting-line-tag" id="countingLineTag">LINE 60%</span>
+          </div>
+        </div>
+        <div class="empty-state {% if selected_video %}d-none{% endif %}" id="originalEmptyState">
+          Upload or select a traffic video to preview it and adjust the virtual counting line.
+        </div>
+      </div>
+    </div>
+
+    <!-- Processed Video Preview -->
+    <div class="card-dark mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Processed AI Video Output</span>
+        <a href="#" id="downloadProcessedBtn" class="btn btn-sm btn-outline-primary d-none">
+          <i class="bi bi-download me-1"></i> Download Processed Video
+        </a>
+      </div>
+      <div class="card-body p-3">
+        <div class="video-stage d-none" id="processedStage">
+          <video id="processedVideoPlayer" controls preload="metadata"></video>
+        </div>
+        <div class="empty-state" id="processedEmptyState">
+          Annotated video with bounding boxes, tracking IDs, and line-crossing counter will appear here after analysis.
+        </div>
+      </div>
+    </div>
+
+    <!-- Analysis Results Summary -->
+    <div class="card-dark d-none" id="resultsSummaryCard">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Analysis Summary</span>
+        <span class="badge" id="densityStatusBadge">LOW</span>
+      </div>
+      <div class="card-body p-3">
+        <div class="row g-2 text-center mb-3">
+          <div class="col-4 col-md-2">
+            <div class="p-2 rounded" style="background-color: #0f1624;">
+              <div class="small text-secondary">Total</div>
+              <div class="fs-5 fw-bold text-white" id="resTotal">0</div>
+            </div>
+          </div>
+          <div class="col-4 col-md-2">
+            <div class="p-2 rounded" style="background-color: #0f1624;">
+              <div class="small text-secondary">Cars</div>
+              <div class="fs-5 fw-bold text-info" id="resCars">0</div>
+            </div>
+          </div>
+          <div class="col-4 col-md-2">
+            <div class="p-2 rounded" style="background-color: #0f1624;">
+              <div class="small text-secondary">Motorcycles</div>
+              <div class="fs-5 fw-bold text-success" id="resMotos">0</div>
+            </div>
+          </div>
+          <div class="col-4 col-md-2">
+            <div class="p-2 rounded" style="background-color: #0f1624;">
+              <div class="small text-secondary">Buses</div>
+              <div class="fs-5 fw-bold text-primary" id="resBuses">0</div>
+            </div>
+          </div>
+          <div class="col-4 col-md-2">
+            <div class="p-2 rounded" style="background-color: #0f1624;">
+              <div class="small text-secondary">Trucks</div>
+              <div class="fs-5 fw-bold text-danger" id="resTrucks">0</div>
+            </div>
+          </div>
+          <div class="col-4 col-md-2">
+            <div class="p-2 rounded" style="background-color: #0f1624;">
+              <div class="small text-secondary">Bicycles</div>
+              <div class="fs-5 fw-bold text-warning" id="resBikes">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-2 small text-secondary">
+          <div class="col-md-4">Inbound / Outbound: <strong class="text-white" id="resDirections">0 / 0</strong></div>
+          <div class="col-md-4">Avg / Peak Density: <strong class="text-white" id="resDensityScore">0 / 0</strong></div>
+          <div class="col-md-4">Speed &amp; Runtime: <strong class="text-white" id="resPerf">-</strong></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{{ initial_state|json_script:"initialVideoState" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const MAX_MB = {{ max_upload_mb }};
+  const ALLOWED_EXTS = [".mp4", ".avi", ".mov"];
+
+  let currentVideoId = null;
+  let currentJobId = null;
+  let pollHandle = null;
+  let pendingFile = null;
+
+  const dropzone = document.getElementById("dropzoneArea");
+  const fileInput = document.getElementById("videoFileInput");
+  const fileLabel = document.getElementById("selectedFileLabel");
+  const uploadBtn = document.getElementById("uploadBtn");
+  const titleInput = document.getElementById("videoTitleInput");
+  const uploadProgWrap = document.getElementById("uploadProgressWrap");
+  const uploadProgBar = document.getElementById("uploadProgressBar");
+
+  const lineSlider = document.getElementById("lineYSlider");
+  const lineLabel = document.getElementById("lineYValueLabel");
+  const lineOverlay = document.getElementById("countingLineOverlay");
+  const lineTag = document.getElementById("countingLineTag");
+  const dirSelect = document.getElementById("directionSelect");
+
+  const startBtn = document.getElementById("startAnalysisBtn");
+  const cancelBtn = document.getElementById("cancelAnalysisBtn");
+  const statusCard = document.getElementById("processingStatusCard");
+  const statusLabel = document.getElementById("jobStatusLabel");
+  const progressPct = document.getElementById("jobProgressPct");
+  const progressBar = document.getElementById("jobProgressBar");
+  const frameCounter = document.getElementById("jobFrameCounter");
+  const errorAlert = document.getElementById("jobErrorAlert");
+
+  function updateLinePreview() {
+    const val = lineSlider.value;
+    lineLabel.textContent = `${val}%`;
+    lineOverlay.style.top = `${val}%`;
+    lineTag.textContent = `LINE ${val}% (${dirSelect.value.toUpperCase()})`;
+  }
+  lineSlider.addEventListener("input", updateLinePreview);
+  dirSelect.addEventListener("change", updateLinePreview);
+
+  function selectFile(file) {
+    if (!file) return;
+    const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+    if (!ALLOWED_EXTS.includes(ext)) {
+      showToast("Invalid file format. Please upload MP4, AVI, or MOV.", "danger");
+      return;
+    }
+    if (file.size > MAX_MB * 1024 * 1024) {
+      showToast(`File exceeds ${MAX_MB} MB limit.`, "danger");
+      return;
+    }
+    pendingFile = file;
+    fileLabel.textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+    fileLabel.classList.remove("d-none");
+    uploadBtn.disabled = false;
+  }
+
+  dropzone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", (e) => selectFile(e.target.files[0]));
+  dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("dragover");
+    if (e.dataTransfer.files.length) selectFile(e.dataTransfer.files[0]);
+  });
+
+  uploadBtn.addEventListener("click", () => {
+    if (!pendingFile) return;
+    const fd = new FormData();
+    fd.append("video_file", pendingFile);
+    fd.append("title", titleInput.value.trim());
+    fd.append("counting_line_y_ratio", (parseInt(lineSlider.value, 10) / 100).toFixed(2));
+    fd.append("counting_line_direction", dirSelect.value);
+
+    uploadBtn.disabled = true;
+    uploadProgWrap.classList.remove("d-none");
+    uploadProgBar.style.width = "0%";
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "{% url 'videos:api_upload' %}");
+    xhr.setRequestHeader("X-CSRFToken", getCookie("csrftoken"));
+    xhr.upload.addEventListener("progress", (evt) => {
+      if (evt.lengthComputable) {
+        const pct = Math.round((evt.loaded / evt.total) * 100);
+        uploadProgBar.style.width = `${pct}%`;
+      }
+    });
+    xhr.onload = () => {
+      uploadProgWrap.classList.add("d-none");
+      try {
+        const resp = JSON.parse(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300 && resp.ok) {
+          showToast("Video uploaded successfully. Ready for analysis.", "success");
+          pendingFile = null;
+          fileLabel.classList.add("d-none");
+          titleInput.value = "";
+          applyState(resp.data);
+        } else {
+          showToast(resp.error || "Upload failed.", "danger");
+          uploadBtn.disabled = false;
+        }
+      } catch (e) {
+        showToast("Unexpected server response during upload.", "danger");
+        uploadBtn.disabled = false;
+      }
+    };
+    xhr.onerror = () => {
+      uploadProgWrap.classList.add("d-none");
+      uploadBtn.disabled = false;
+      showToast("Network error during upload.", "danger");
+    };
+    xhr.send(fd);
+  });
+
+  startBtn.addEventListener("click", async () => {
+    if (!currentVideoId) return;
+    startBtn.disabled = true;
+    const fd = new FormData();
+    fd.append("counting_line_y_ratio", (parseInt(lineSlider.value, 10) / 100).toFixed(2));
+    fd.append("counting_line_direction", dirSelect.value);
+
+    const resp = await fetch(`/videos/api/start/${currentVideoId}/`, {
+      method: "POST",
+      headers: { "X-CSRFToken": getCookie("csrftoken") },
+      body: fd
+    });
+    const json = await resp.json();
+    if (json.ok) {
+      showToast("AI analysis queued in background worker.", "info");
+      applyState(json.data);
+    } else {
+      showToast(json.error || "Failed to start analysis.", "danger");
+      startBtn.disabled = false;
+    }
+  });
+
+  cancelBtn.addEventListener("click", async () => {
+    if (!currentJobId) return;
+    cancelBtn.disabled = true;
+    const resp = await fetch(`/videos/api/cancel/${currentJobId}/`, {
+      method: "POST",
+      headers: { "X-CSRFToken": getCookie("csrftoken") }
+    });
+    const json = await resp.json();
+    if (json.ok) {
+      showToast("Cancellation requested.", "warning");
+      applyState(json.data);
+    }
+  });
+
+  function stopPolling() {
+    if (pollHandle) {
+      clearInterval(pollHandle);
+      pollHandle = null;
+    }
+  }
+
+  function startPolling(videoId) {
+    stopPolling();
+    pollHandle = setInterval(async () => {
+      try {
+        const resp = await fetch(`/videos/api/status/${videoId}/`);
+        const json = await resp.json();
+        if (json.ok) applyState(json.data);
+      } catch (e) {}
+    }, 2000);
+  }
+
+  function applyState(state) {
+    if (!state) return;
+    currentVideoId = state.video_id;
+
+    document.getElementById("previewTitleSpan").textContent = `— ${state.title}`;
+    document.getElementById("videoMetaSpan").textContent =
+      `${state.width}x${state.height} • ${state.fps} FPS • ${state.duration_seconds}s`;
+
+    const origPlayer = document.getElementById("originalVideoPlayer");
+    if (origPlayer.getAttribute("src") !== state.video_url && state.video_url) {
+      origPlayer.setAttribute("src", state.video_url);
+      document.getElementById("originalStage").classList.remove("d-none");
+      document.getElementById("originalEmptyState").classList.add("d-none");
+    }
+
+    lineSlider.value = Math.round((state.counting_line_y_ratio || 0.6) * 100);
+    dirSelect.value = state.counting_line_direction || "both";
+    updateLinePreview();
+
+    const job = state.job;
+    errorAlert.classList.add("d-none");
+    if (job) {
+      currentJobId = job.id;
+      statusCard.classList.remove("d-none");
+      statusLabel.textContent = job.status.toUpperCase();
+      progressPct.textContent = `${job.progress_percent}%`;
+      progressBar.style.width = `${job.progress_percent}%`;
+      frameCounter.textContent = job.total_frames
+        ? `Frame ${job.current_frame} / ${job.total_frames}`
+        : "";
+
+      const active = job.status === "queued" || job.status === "processing";
+      startBtn.disabled = active;
+      cancelBtn.disabled = !active || job.cancel_requested;
+
+      if (active) {
+        progressBar.classList.add("progress-bar-animated", "progress-bar-striped");
+        startPolling(currentVideoId);
+      } else {
+        progressBar.classList.remove("progress-bar-animated", "progress-bar-striped");
+        stopPolling();
+        if (job.status === "failed" && job.error_message) {
+          errorAlert.textContent = job.error_message;
+          errorAlert.classList.remove("d-none");
+        }
+      }
+    } else {
+      currentJobId = null;
+      statusCard.classList.add("d-none");
+      startBtn.disabled = false;
+      cancelBtn.disabled = true;
+      stopPolling();
+    }
+
+    const procPlayer = document.getElementById("processedVideoPlayer");
+    const dlBtn = document.getElementById("downloadProcessedBtn");
+    if (state.processed_url) {
+      if (procPlayer.getAttribute("src") !== state.processed_url) {
+        procPlayer.setAttribute("src", state.processed_url);
+      }
+      document.getElementById("processedStage").classList.remove("d-none");
+      document.getElementById("processedEmptyState").classList.add("d-none");
+      dlBtn.href = `/videos/download/${state.video_id}/`;
+      dlBtn.classList.remove("d-none");
+    } else {
+      document.getElementById("processedStage").classList.add("d-none");
+      document.getElementById("processedEmptyState").classList.remove("d-none");
+      dlBtn.classList.add("d-none");
+    }
+
+    const resCard = document.getElementById("resultsSummaryCard");
+    if (state.analysis) {
+      const a = state.analysis;
+      resCard.classList.remove("d-none");
+      document.getElementById("resTotal").textContent = a.total_vehicles;
+      document.getElementById("resCars").textContent = a.car_count;
+      document.getElementById("resMotos").textContent = a.motorcycle_count;
+      document.getElementById("resBuses").textContent = a.bus_count;
+      document.getElementById("resTrucks").textContent = a.truck_count;
+      document.getElementById("resBikes").textContent = a.bicycle_count;
+      document.getElementById("resDirections").textContent = `${a.inbound_count} / ${a.outbound_count}`;
+      document.getElementById("resDensityScore").textContent = `${a.average_density_score} / ${a.peak_density_score}`;
+      document.getElementById("resPerf").textContent = `${a.processing_fps} FPS (${a.analysis_duration_seconds}s)`;
+
+      const badge = document.getElementById("densityStatusBadge");
+      badge.textContent = a.density_level.toUpperCase();
+      badge.className = `badge badge-density-${a.density_level}`;
+    } else {
+      resCard.classList.add("d-none");
+    }
+  }
+
+  const initEl = document.getElementById("initialVideoState");
+  if (initEl) {
+    const initData = JSON.parse(initEl.textContent);
+    if (initData) applyState(initData);
+  }
+});
+</script>
+{% endblock %}

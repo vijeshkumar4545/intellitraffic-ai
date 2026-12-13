@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Analysis History{% endblock %}
+{% block page_heading %}Video &amp; Analysis History{% endblock %}
+
+{% block content %}
+<div class="card-dark mb-4">
+  <div class="card-body p-3">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label small text-secondary">Search Video</label>
+        <input type="text" name="q" value="{{ query }}" class="form-control bg-dark-input" placeholder="Title or filename...">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Job Status</label>
+        <select name="status" class="form-select bg-dark-input">
+          <option value="">All Statuses</option>
+          <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
+          <option value="processing" {% if status_filter == 'processing' %}selected{% endif %}>Processing</option>
+          <option value="queued" {% if status_filter == 'queued' %}selected{% endif %}>Queued</option>
+          <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelled</option>
+          <option value="failed" {% if status_filter == 'failed' %}selected{% endif %}>Failed</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Density Level</label>
+        <select name="density" class="form-select bg-dark-input">
+          <option value="">All Levels</option>
+          <option value="low" {% if density_filter == 'low' %}selected{% endif %}>Low</option>
+          <option value="medium" {% if density_filter == 'medium' %}selected{% endif %}>Medium</option>
+          <option value="high" {% if density_filter == 'high' %}selected{% endif %}>High</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Sort By</label>
+        <select name="sort" class="form-select bg-dark-input">
+          <option value="-uploaded_at" {% if sort_by == '-uploaded_at' %}selected{% endif %}>Newest First</option>
+          <option value="uploaded_at" {% if sort_by == 'uploaded_at' %}selected{% endif %}>Oldest First</option>
+          <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Title A-Z</option>
+          <option value="-file_size_bytes" {% if sort_by == '-file_size_bytes' %}selected{% endif %}>Largest Size</option>
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary flex-fill">Apply</button>
+        <a href="{% url 'videos:history' %}" class="btn btn-outline-secondary">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card-dark">
+  <div class="table-responsive">
+    <table class="table table-dark-custom">
+      <thead>
+        <tr>
+          <th>Video Title</th>
+          <th>Specs</th>
+          <th>Status</th>
+          <th>Vehicles</th>
+          <th>Density</th>
+          <th>Uploaded</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for vid in page_obj %}
+        {% with job=vid.latest_job analysis=vid.latest_analysis %}
+        <tr>
+          <td>
+            <div class="fw-semibold text-white">{{ vid.title }}</div>
+            <div class="small text-secondary">{{ vid.original_filename }} &bull; {{ vid.file_size_mb }} MB</div>
+          </td>
+          <td class="small text-secondary">{{ vid.width }}&times;{{ vid.height }} &bull; {{ vid.duration_seconds }}s</td>
+          <td>
+            {% if job %}
+              <span class="badge {% if job.status == 'completed' %}bg-success{% elif job.status == 'processing' or job.status == 'queued' %}bg-info text-dark{% elif job.status == 'failed' %}bg-danger{% else %}bg-secondary{% endif %}">
+                {{ job.status|title }}
+              </span>
+            {% else %}
+              <span class="badge bg-secondary">Uploaded</span>
+            {% endif %}
+          </td>
+          <td>{% if analysis %}{{ analysis.total_vehicles }}{% else %}-{% endif %}</td>
+          <td>
+            {% if analysis %}
+              <span class="badge badge-density-{{ analysis.density_level }}">{{ analysis.density_level|title }} ({{ analysis.average_density_score }})</span>
+            {% else %}-{% endif %}
+          </td>
+          <td class="small text-secondary">{{ vid.uploaded_at|date:"M d, Y H:i" }}</td>
+          <td class="text-end">
+            <div class="btn-group btn-group-sm">
+              <a href="{% url 'videos:analysis_detail' vid.pk %}" class="btn btn-outline-primary" title="Inspect">
+                <i class="bi bi-eye"></i>
+              </a>
+              {% if vid.processed_file %}
+              <a href="{% url 'videos:download' vid.pk %}" class="btn btn-outline-success" title="Download Processed">
+                <i class="bi bi-download"></i>
+              </a>
+              {% endif %}
+              <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal{{ vid.pk }}" title="Delete">
+                <i class="bi bi-trash"></i>
+              </button>
+            </div>
+
+            <!-- Delete Confirmation Modal -->
+            <div class="modal fade text-start" id="deleteModal{{ vid.pk }}" tabindex="-1">
+              <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content bg-dark border-secondary">
+                  <div class="modal-header border-secondary">
+                    <h5 class="modal-title h6 text-white">Delete Video &amp; Records</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                  </div>
+                  <div class="modal-body small text-secondary">
+                    Permanently delete <strong class="text-white">{{ vid.title }}</strong>, its processed video, detections, and alerts?
+                  </div>
+                  <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <form method="post" action="{% url 'videos:delete' vid.pk %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-sm btn-danger">Delete Permanently</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>
+        {% endwith %}
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-secondary py-5">No uploaded videos match your filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <div class="card-footer border-top border-secondary border-opacity-25 d-flex justify-content-between align-items-center p-3">
+    <div class="small text-secondary">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</div>
+    <ul class="pagination pagination-sm mb-0">
+      {% if page_obj.has_previous %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ query }}&status={{ status_filter }}&density={{ density_filter }}&sort={{ sort_by }}">Prev</a></li>
+      {% endif %}
+      {% if page_obj.has_next %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ query }}&status={{ status_filter }}&density={{ density_filter }}&sort={{ sort_by }}">Next</a></li>
+      {% endif %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

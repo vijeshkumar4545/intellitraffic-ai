@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block page_heading %}System &amp; AI Settings{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card-dark">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-cpu me-2 text-primary"></i>Detection &amp; Density Configuration</span>
+        {% if worker_alive %}
+          <span class="badge bg-success-subtle text-success border border-success-subtle">Worker Online</span>
+        {% else %}
+          <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Worker Auto-Starts on Job</span>
+        {% endif %}
+      </div>
+      <div class="card-body p-4">
+        <form method="post" novalidate>
+          {% csrf_token %}
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small text-secondary">AI Model Variant</label>
+              {{ form.model_variant }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-secondary">Max Processed Video Width</label>
+              {{ form.max_output_width }}
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label small text-secondary">Confidence Threshold (0.10 - 0.90)</label>
+              {{ form.confidence_threshold }}
+              {% if form.confidence_threshold.errors %}<div class="text-danger small">{{ form.confidence_threshold.errors|striptags }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small text-secondary">NMS IoU Threshold (0.15 - 0.85)</label>
+              {{ form.nms_threshold }}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small text-secondary">Frame Skip (Process every Nth frame)</label>
+              {{ form.frame_skip }}
+            </div>
+
+            <div class="col-12"><hr class="border-secondary opacity-25 my-2"></div>
+            <div class="col-12">
+              <div class="small fw-semibold text-white">Traffic Density Thresholds</div>
+              <div class="small text-secondary">Configures visual vehicle count and road-occupancy proxy cutoffs for Low / Medium / High density classification.</div>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label small text-secondary">Low Max Vehicles</label>
+              {{ form.low_max_vehicles }}
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small text-secondary">Medium Max Vehicles</label>
+              {{ form.medium_max_vehicles }}
+              {% if form.medium_max_vehicles.errors %}<div class="text-danger small">{{ form.medium_max_vehicles.errors|striptags }}</div>{% endif %}
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small text-secondary">Medium Occupancy (0-1)</label>
+              {{ form.medium_occupancy_threshold }}
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small text-secondary">High Occupancy (0-1)</label>
+              {{ form.high_occupancy_threshold }}
+              {% if form.high_occupancy_threshold.errors %}<div class="text-danger small">{{ form.high_occupancy_threshold.errors|striptags }}</div>{% endif %}
+            </div>
+          </div>
+
+          <div class="mt-4 d-flex justify-content-end">
+            <button type="submit" class="btn btn-primary px-4">
+              <i class="bi bi-check2-circle me-1"></i> Save Settings
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card-dark mb-4">
+      <div class="card-header"><i class="bi bi-shield-check me-2 text-success"></i>Commercial Licensing Status</div>
+      <div class="card-body p-3 small text-secondary">
+        <p class="mb-2"><strong class="text-white">Model:</strong> Megvii YOLOX-Tiny / YOLOX-Nano (ONNX Runtime CPU)</p>
+        <p class="mb-2"><strong class="text-white">Code &amp; Weights License:</strong> Apache-2.0 (Permissive)</p>
+        <p class="mb-2"><strong class="text-white">Inference Resolution:</strong> 416&times;416 CPU-optimized</p>
+        <p class="mb-0">COCO dataset annotations are CC BY 4.0 while underlying Flickr images carry mixed owner terms. See <code>LICENSES.md</code> in the repository root for full verification notes.</p>
+      </div>
+    </div>
+
+    <div class="card-dark">
+      <div class="card-header"><i class="bi bi-lightning-charge me-2 text-warning"></i>CPU Tuning Tips</div>
+      <div class="card-body p-3 small text-secondary">
+        <ul class="ps-3 mb-0">
+          <li class="mb-1">Use <strong>Frame Skip = 2 or 3</strong> for 25–30 FPS videos on Intel i5-12450H.</li>
+          <li class="mb-1">Switch to <strong>YOLOX-Nano</strong> if processing longer clips.</li>
+          <li>Keep confidence between <strong>0.30 and 0.45</strong> to balance recall and false positives.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

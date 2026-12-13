@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Vehicle Monitoring{% endblock %}
+{% block page_heading %}Tracked Vehicle Monitoring{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="kpi-card">
+      <div class="kpi-label">Unique Tracked Vehicles (Filtered)</div>
+      <div class="kpi-value">{{ summary.total_tracks|default:0 }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card">
+      <div class="kpi-label">Virtual Line Crossings</div>
+      <div class="kpi-value">{{ crossed_count }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card">
+      <div class="kpi-label">Mean Peak Confidence</div>
+      <div class="kpi-value">{% if summary.avg_conf %}{{ summary.avg_conf|floatformat:2 }}{% else %}0.00{% endif %}</div>
+    </div>
+  </div>
+</div>
+
+<div class="card-dark mb-4">
+  <div class="card-body p-3">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small text-secondary">Video</label>
+        <select name="video" class="form-select bg-dark-input">
+          <option value="">All Videos</option>
+          {% for v in videos %}
+            <option value="{{ v.pk }}" {% if filters.video == v.pk|stringformat:"s" %}selected{% endif %}>{{ v.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Category</label>
+        <select name="category" class="form-select bg-dark-input">
+          <option value="">All Categories</option>
+          <option value="car" {% if filters.category == 'car' %}selected{% endif %}>Car</option>
+          <option value="motorcycle" {% if filters.category == 'motorcycle' %}selected{% endif %}>Motorcycle</option>
+          <option value="bus" {% if filters.category == 'bus' %}selected{% endif %}>Bus</option>
+          <option value="truck" {% if filters.category == 'truck' %}selected{% endif %}>Truck</option>
+          <option value="bicycle" {% if filters.category == 'bicycle' %}selected{% endif %}>Bicycle</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Direction</label>
+        <select name="direction" class="form-select bg-dark-input">
+          <option value="">All</option>
+          <option value="inbound" {% if filters.direction == 'inbound' %}selected{% endif %}>Inbound</option>
+          <option value="outbound" {% if filters.direction == 'outbound' %}selected{% endif %}>Outbound</option>
+          <option value="unknown" {% if filters.direction == 'unknown' %}selected{% endif %}>Not Crossed</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Line Crossed</label>
+        <select name="crossed" class="form-select bg-dark-input">
+          <option value="">Any</option>
+          <option value="yes" {% if filters.crossed == 'yes' %}selected{% endif %}>Yes</option>
+          <option value="no" {% if filters.crossed == 'no' %}selected{% endif %}>No</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <input type="text" name="q" value="{{ filters.q }}" class="form-control bg-dark-input" placeholder="Track ID or video...">
+        <button type="submit" class="btn btn-primary">Filter</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card-dark">
+  <div class="table-responsive">
+    <table class="table table-dark-custom">
+      <thead>
+        <tr>
+          <th>Track ID</th>
+          <th>Category</th>
+          <th>Confidence</th>
+          <th>Video Source</th>
+          <th>Line Crossed</th>
+          <th>Direction</th>
+          <th>Frames</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for det in page_obj %}
+        <tr>
+          <td class="fw-semibold text-white">#{{ det.track_id }}</td>
+          <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ det.category|title }}</span></td>
+          <td>{{ det.confidence|floatformat:2 }}</td>
+          <td>
+            <a href="{% url 'videos:analysis_detail' det.analysis.video_id %}" class="text-decoration-none text-info">
+              {{ det.analysis.video.title }}
+            </a>
+          </td>
+          <td>
+            {% if det.crossed_line %}
+              <span class="badge bg-success-subtle text-success">Crossed</span>
+            {% else %}
+              <span class="badge bg-secondary-subtle text-secondary">Tracked</span>
+            {% endif %}
+          </td>
+          <td class="text-secondary small">{{ det.direction|title }}</td>
+          <td class="text-secondary small">{{ det.first_seen_frame }} &rarr; {{ det.last_seen_frame }}</td>
+          <td class="text-secondary small">{{ det.timestamp_offset_seconds }}s</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-secondary py-5">No tracked vehicles match the selected filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <div class="card-footer border-top border-secondary border-opacity-25 d-flex justify-content-between align-items-center p-3">
+    <div class="small text-secondary">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</div>
+    <ul class="pagination pagination-sm mb-0">
+      {% if page_obj.has_previous %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&video={{ filters.video }}&category={{ filters.category }}&direction={{ filters.direction }}&crossed={{ filters.crossed }}&q={{ filters.q }}">Prev</a></li>
+      {% endif %}
+      {% if page_obj.has_next %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&video={{ filters.video }}&category={{ filters.category }}&direction={{ filters.direction }}&crossed={{ filters.crossed }}&q={{ filters.q }}">Next</a></li>
+      {% endif %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

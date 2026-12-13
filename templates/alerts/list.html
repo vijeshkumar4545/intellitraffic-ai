@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Alerts{% endblock %}
+{% block page_heading %}High-Density &amp; Congestion Alerts{% endblock %}
+
+{% block topbar_actions %}
+{% if counts.unacknowledged > 0 %}
+<form method="post" action="{% url 'alerts:acknowledge_all' %}" class="d-inline">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-sm btn-outline-success">
+    <i class="bi bi-check2-all me-1"></i> Acknowledge All ({{ counts.unacknowledged }})
+  </button>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Alerts</div>
+      <div class="kpi-value">{{ counts.total }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card">
+      <div class="kpi-label">Unacknowledged</div>
+      <div class="kpi-value text-warning">{{ counts.unacknowledged }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card">
+      <div class="kpi-label">Critical Unacknowledged</div>
+      <div class="kpi-value text-danger">{{ counts.critical }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="card-dark mb-4">
+  <div class="card-body p-3">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small text-secondary">Severity</label>
+        <select name="severity" class="form-select bg-dark-input">
+          <option value="">All Severities</option>
+          <option value="critical" {% if filters.severity == 'critical' %}selected{% endif %}>Critical</option>
+          <option value="warning" {% if filters.severity == 'warning' %}selected{% endif %}>Warning</option>
+          <option value="info" {% if filters.severity == 'info' %}selected{% endif %}>Info</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small text-secondary">Status</label>
+        <select name="ack" class="form-select bg-dark-input">
+          <option value="">All</option>
+          <option value="unacknowledged" {% if filters.ack == 'unacknowledged' %}selected{% endif %}>Unacknowledged</option>
+          <option value="acknowledged" {% if filters.ack == 'acknowledged' %}selected{% endif %}>Acknowledged</option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small text-secondary">Search</label>
+        <input type="text" name="q" value="{{ filters.q }}" class="form-control bg-dark-input" placeholder="Search alerts or video...">
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary flex-fill">Filter</button>
+        <a href="{% url 'alerts:list' %}" class="btn btn-outline-secondary">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card-dark">
+  <div class="table-responsive">
+    <table class="table table-dark-custom">
+      <thead>
+        <tr>
+          <th>Severity</th>
+          <th>Alert Details</th>
+          <th>Source Video</th>
+          <th>Vehicles</th>
+          <th>Created</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for alert in page_obj %}
+        <tr>
+          <td>
+            <span class="badge {% if alert.severity == 'critical' %}bg-danger{% elif alert.severity == 'warning' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">
+              {{ alert.severity|upper }}
+            </span>
+          </td>
+          <td>
+            <div class="fw-semibold text-white">{{ alert.title }}</div>
+            <div class="small text-secondary">{{ alert.message }}</div>
+          </td>
+          <td>
+            <a href="{% url 'videos:analysis_detail' alert.video_id %}" class="text-decoration-none text-info">
+              {{ alert.video.title }}
+            </a>
+          </td>
+          <td>{{ alert.vehicle_count }}</td>
+          <td class="small text-secondary">{{ alert.created_at|date:"M d, H:i" }}</td>
+          <td class="text-end">
+            {% if alert.is_acknowledged %}
+              <span class="badge bg-success-subtle text-success">Acknowledged</span>
+            {% else %}
+              <form method="post" action="{% url 'alerts:acknowledge' alert.pk %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-success">Acknowledge</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-secondary py-5">No traffic alerts found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <div class="card-footer border-top border-secondary border-opacity-25 d-flex justify-content-between align-items-center p-3">
+    <div class="small text-secondary">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</div>
+    <ul class="pagination pagination-sm mb-0">
+      {% if page_obj.has_previous %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&severity={{ filters.severity }}&ack={{ filters.ack }}&q={{ filters.q }}">Prev</a></li>
+      {% endif %}
+      {% if page_obj.has_next %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&severity={{ filters.severity }}&ack={{ filters.ack }}&q={{ filters.q }}">Next</a></li>
+      {% endif %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

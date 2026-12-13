@@ -1,0 +1,360 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block page_heading %}Traffic Operations Overview{% endblock %}
+
+{% block topbar_actions %}
+<span class="badge {% if worker_alive %}bg-success-subtle text-success border border-success-subtle{% else %}bg-secondary-subtle text-secondary border border-secondary-subtle{% endif %}" id="workerStatusPill">
+  <i class="bi bi-cpu me-1"></i>{% if worker_alive %}AI Worker Active{% else %}AI Worker Standby{% endif %}
+</span>
+{% endblock %}
+
+{% block content %}
+<div id="activeJobBanner" class="alert alert-primary border-0 d-flex align-items-center justify-content-between {% if not active_job %}d-none{% endif %}">
+  <div class="d-flex align-items-center gap-2">
+    <div class="spinner-border spinner-border-sm" role="status"></div>
+    <div>
+      <strong>Background Processing:</strong>
+      <span id="bannerVideoTitle">{% if active_job %}{{ active_job.video.title }}{% endif %}</span>
+      &mdash; <span id="bannerJobStatus">{% if active_job %}{{ active_job.status|title }} ({{ active_job.progress_percent }}%){% endif %}</span>
+    </div>
+  </div>
+  <a href="{% if active_job %}{% url 'videos:analysis_detail' active_job.video_id %}{% else %}{% url 'videos:analysis' %}{% endif %}" class="btn btn-sm btn-light" id="bannerJobLink">View Progress</a>
+</div>
+
+<!-- 8 Real-Data KPI Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Total Vehicles Detected</div>
+          <div class="kpi-value">{{ kpis.total_vehicles }}</div>
+        </div>
+        <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-car-front-fill"></i></div>
+      </div>
+      <div class="small text-muted mt-1">Across {{ kpis.analyses_count }} completed run(s)</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Total Cars</div>
+          <div class="kpi-value">{{ kpis.total_cars }}</div>
+        </div>
+        <div class="kpi-icon bg-info-subtle text-info"><i class="bi bi-car-front"></i></div>
+      </div>
+      <div class="small text-muted mt-1">Passenger vehicles</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Total Motorcycles</div>
+          <div class="kpi-value">{{ kpis.total_motorcycles }}</div>
+        </div>
+        <div class="kpi-icon bg-success-subtle text-success"><i class="bi bi-scooter"></i></div>
+      </div>
+      <div class="small text-muted mt-1">Two-wheel motor vehicles</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Total Buses</div>
+          <div class="kpi-value">{{ kpis.total_buses }}</div>
+        </div>
+        <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-bus-front"></i></div>
+      </div>
+      <div class="small text-muted mt-1">Transit &amp; coaches</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Total Trucks</div>
+          <div class="kpi-value">{{ kpis.total_trucks }}</div>
+        </div>
+        <div class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-truck"></i></div>
+      </div>
+      <div class="small text-muted mt-1">Commercial freight</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Total Bicycles</div>
+          <div class="kpi-value">{{ kpis.total_bicycles }}</div>
+        </div>
+        <div class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-bicycle"></i></div>
+      </div>
+      <div class="small text-muted mt-1">Non-motorized traffic</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Average Traffic Density</div>
+          <div class="kpi-value">{{ kpis.avg_density }}<span class="fs-6 text-secondary fw-normal">/100</span></div>
+        </div>
+        <div class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-speedometer"></i></div>
+      </div>
+      <div class="mt-1">
+        <span class="badge badge-density-{{ kpis.avg_density_level }}">{{ kpis.avg_density_level|title }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">High Traffic Events</div>
+          <div class="kpi-value">{{ kpis.high_events }}</div>
+        </div>
+        <div class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-exclamation-octagon"></i></div>
+      </div>
+      <div class="small text-muted mt-1">Peak congestion episodes</div>
+    </div>
+  </div>
+</div>
+
+<!-- 4 Interactive Charts -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="card-dark h-100">
+      <div class="card-header">Vehicle Distribution</div>
+      <div class="card-body">
+        {% if kpis.total_vehicles > 0 %}
+          <div class="chart-box"><canvas id="distPieChart"></canvas></div>
+        {% else %}
+          <div class="empty-state">No vehicle detections recorded yet. Upload and analyze a traffic video to populate charts.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card-dark h-100">
+      <div class="card-header">Hourly Traffic Volume</div>
+      <div class="card-body">
+        {% if charts.hourly_labels %}
+          <div class="chart-box"><canvas id="hourlyBarChart"></canvas></div>
+        {% else %}
+          <div class="empty-state">No hourly traffic data available yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card-dark h-100">
+      <div class="card-header">Traffic Density Trend (Score / 100)</div>
+      <div class="card-body">
+        {% if charts.hourly_labels %}
+          <div class="chart-box"><canvas id="densityTrendChart"></canvas></div>
+        {% else %}
+          <div class="empty-state">Run an analysis to see density score trends over time.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card-dark h-100">
+      <div class="card-header">Vehicle Count Comparison Across Analyses</div>
+      <div class="card-body">
+        {% if charts.comp_labels %}
+          <div class="chart-box"><canvas id="comparisonBarChart"></canvas></div>
+        {% else %}
+          <div class="empty-state">Completed video analyses will appear here for side-by-side comparison.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Analysis Table & Recent Alerts -->
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card-dark h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Recent Analyses</span>
+        <a href="{% url 'videos:history' %}" class="btn btn-sm btn-outline-secondary">View All</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-dark-custom">
+          <thead>
+            <tr>
+              <th>Video</th>
+              <th>Vehicles</th>
+              <th>Density</th>
+              <th>Model</th>
+              <th>Analyzed</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in recent_analyses %}
+            <tr>
+              <td class="fw-medium text-white">{{ item.video.title }}</td>
+              <td>{{ item.total_vehicles }}</td>
+              <td><span class="badge badge-density-{{ item.density_level }}">{{ item.density_level|title }} ({{ item.average_density_score }})</span></td>
+              <td class="text-secondary small">{{ item.model_used }}</td>
+              <td class="text-secondary small">{{ item.created_at|date:"M d, H:i" }}</td>
+              <td class="text-end">
+                <a href="{% url 'videos:analysis_detail' item.video_id %}" class="btn btn-sm btn-outline-primary">Open</a>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-secondary py-4">No completed analyses yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card-dark h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Recent Alerts</span>
+        <a href="{% url 'alerts:list' %}" class="btn btn-sm btn-outline-secondary">All Alerts</a>
+      </div>
+      <div class="card-body p-0">
+        <div class="list-group list-group-flush">
+          {% for alert in recent_alerts %}
+          <div class="list-group-item bg-transparent border-secondary border-opacity-25 px-3 py-2">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="badge {% if alert.severity == 'critical' %}bg-danger{% elif alert.severity == 'warning' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">
+                {{ alert.severity|upper }}
+              </span>
+              <span class="text-muted" style="font-size: 0.72rem;">{{ alert.created_at|date:"M d, H:i" }}</span>
+            </div>
+            <div class="small fw-semibold text-white">{{ alert.title }}</div>
+            <div class="text-secondary" style="font-size: 0.78rem;">{{ alert.message|truncatechars:90 }}</div>
+          </div>
+          {% empty %}
+          <div class="empty-state py-4">No alerts triggered yet.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{{ charts|json_script:"overviewChartsData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const raw = document.getElementById("overviewChartsData");
+  if (!raw) return;
+  const data = JSON.parse(raw.textContent);
+
+  const pieEl = document.getElementById("distPieChart");
+  if (pieEl) {
+    new Chart(pieEl, {
+      type: "doughnut",
+      data: {
+        labels: ["Car", "Motorcycle", "Bus", "Truck", "Bicycle"],
+        datasets: [{
+          data: data.distribution,
+          backgroundColor: ["#3b82f6", "#10b981", "#6366f1", "#ef4444", "#f59e0b"],
+          borderColor: "#111827",
+          borderWidth: 2
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+    });
+  }
+
+  const hourlyEl = document.getElementById("hourlyBarChart");
+  if (hourlyEl) {
+    new Chart(hourlyEl, {
+      type: "bar",
+      data: {
+        labels: data.hourly_labels,
+        datasets: [{
+          label: "Vehicles Counted",
+          data: data.hourly_counts,
+          backgroundColor: "rgba(59, 130, 246, 0.7)",
+          borderColor: "#3b82f6",
+          borderWidth: 1,
+          borderRadius: 4
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+    });
+  }
+
+  const trendEl = document.getElementById("densityTrendChart");
+  if (trendEl) {
+    new Chart(trendEl, {
+      type: "line",
+      data: {
+        labels: data.hourly_labels,
+        datasets: [{
+          label: "Avg Density Score",
+          data: data.density_trend,
+          borderColor: "#f59e0b",
+          backgroundColor: "rgba(245, 158, 11, 0.14)",
+          fill: true,
+          tension: 0.3
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } }
+    });
+  }
+
+  const compEl = document.getElementById("comparisonBarChart");
+  if (compEl) {
+    new Chart(compEl, {
+      type: "bar",
+      data: {
+        labels: data.comp_labels,
+        datasets: [
+          { label: "Cars", data: data.comp_cars, backgroundColor: "#3b82f6" },
+          { label: "Buses & Trucks", data: data.comp_heavy, backgroundColor: "#ef4444" },
+          { label: "Motorcycles & Bicycles", data: data.comp_two_wheel, backgroundColor: "#10b981" }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } }
+      }
+    });
+  }
+
+  // Lightweight background job polling if an active job exists
+  {% if active_job %}
+  const pollTimer = setInterval(async () => {
+    try {
+      const resp = await fetch("{% url 'dashboard:api_status' %}");
+      const json = await resp.json();
+      if (!json.active_job) {
+        clearInterval(pollTimer);
+        window.location.reload();
+        return;
+      }
+      document.getElementById("bannerJobStatus").textContent =
+        `${json.active_job.status} (${json.active_job.progress_percent}%)`;
+    } catch (e) {}
+  }, 3000);
+  {% endif %}
+});
+</script>
+{% endblock %}

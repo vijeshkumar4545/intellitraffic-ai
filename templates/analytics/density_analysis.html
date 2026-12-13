@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Density Analysis{% endblock %}
+{% block page_heading %}Traffic Density &amp; Road-Occupancy Analysis{% endblock %}
+
+{% block content %}
+<div class="alert alert-secondary border-0 small mb-4" style="background-color: #111827; border: 1px solid #1f2937 !important;">
+  <i class="bi bi-info-circle me-1 text-info"></i>
+  <strong>Methodology Note:</strong> Traffic density is an estimated visual index (Low / Medium / High) computed from active vehicle counts and 2D bounding-box frame occupancy against configurable thresholds. It is a visual monitoring proxy and not an exact measurement of physical road capacity.
+</div>
+
+<div class="card-dark mb-4">
+  <div class="card-body p-3">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small text-secondary">From Date</label>
+        <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control bg-dark-input">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small text-secondary">To Date</label>
+        <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control bg-dark-input">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small text-secondary">Analysis Run</label>
+        <select name="analysis_id" class="form-select bg-dark-input">
+          <option value="">All Analyses</option>
+          {% for a in all_analyses %}
+            <option value="{{ a.pk }}" {% if filters.analysis_id == a.pk|stringformat:"s" %}selected{% endif %}>#{{ a.pk }} - {{ a.video.title|truncatechars:26 }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary flex-fill">Filter</button>
+        <a href="{% url 'analytics:density' %}" class="btn btn-outline-secondary">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Average Density Score</div>
+      <div class="kpi-value">{{ summary.avg_score }}<span class="fs-6 text-secondary">/100</span></div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Peak Density Score</div>
+      <div class="kpi-value text-danger">{{ summary.max_score }}<span class="fs-6 text-secondary">/100</span></div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Avg Frame Occupancy</div>
+      <div class="kpi-value">{{ summary.avg_occupancy_pct }}%</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Max Simultaneous Vehicles</div>
+      <div class="kpi-value">{{ summary.max_active }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card-dark h-100">
+      <div class="card-header">Density Score &amp; Active Vehicles Over Video Timeline</div>
+      <div class="card-body">
+        {% if charts.labels %}
+          <div class="chart-box"><canvas id="densityTimelineChart"></canvas></div>
+        {% else %}
+          <div class="empty-state">No density samples available for the current filter.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card-dark h-100">
+      <div class="card-header">Density Level Breakdown (Samples)</div>
+      <div class="card-body">
+        {% if summary.total_samples > 0 %}
+          <div class="chart-box"><canvas id="densityLevelsChart"></canvas></div>
+        {% else %}
+          <div class="empty-state">No samples yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{{ charts|json_script:"densityChartsData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const el = document.getElementById("densityChartsData");
+  if (!el) return;
+  const data = JSON.parse(el.textContent);
+
+  const tlEl = document.getElementById("densityTimelineChart");
+  if (tlEl) {
+    new Chart(tlEl, {
+      type: "line",
+      data: {
+        labels: data.labels,
+        datasets: [
+          {
+            label: "Density Score (0-100)",
+            data: data.density_scores,
+            borderColor: "#ef4444",
+            backgroundColor: "rgba(239, 68, 68, 0.14)",
+            fill: true,
+            tension: 0.25,
+            yAxisID: "y"
+          },
+          {
+            label: "Active Vehicles",
+            data: data.active_counts,
+            borderColor: "#3b82f6",
+            tension: 0.25,
+            yAxisID: "y1"
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: { beginAtZero: true, max: 100, position: "left" },
+          y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false } }
+        }
+      }
+    });
+  }
+
+  const lvEl = document.getElementById("densityLevelsChart");
+  if (lvEl) {
+    new Chart(lvEl, {
+      type: "doughnut",
+      data: {
+        labels: ["Low", "Medium", "High"],
+        datasets: [{
+          data: data.level_distribution,
+          backgroundColor: ["#10b981", "#f59e0b", "#ef4444"],
+          borderColor: "#111827",
+          borderWidth: 2
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+    });
+  }
+});
+</script>
+{% endblock %}

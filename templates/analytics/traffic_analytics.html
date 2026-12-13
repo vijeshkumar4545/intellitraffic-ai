@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% block title %}Traffic Analytics{% endblock %}
+{% block page_heading %}Interactive Traffic Analytics{% endblock %}
+
+{% block topbar_actions %}
+<a href="{% url 'analytics:export_csv' %}?type=analyses&date_from={{ filters.date_from }}&date_to={{ filters.date_to }}&category={{ filters.category }}&analysis_id={{ filters.analysis_id }}" class="btn btn-sm btn-outline-success">
+  <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="card-dark mb-4">
+  <div class="card-body p-3">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">From Date</label>
+        <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control bg-dark-input">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">To Date</label>
+        <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control bg-dark-input">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Category</label>
+        <select name="category" class="form-select bg-dark-input">
+          <option value="">All Categories</option>
+          <option value="car" {% if filters.category == 'car' %}selected{% endif %}>Car</option>
+          <option value="motorcycle" {% if filters.category == 'motorcycle' %}selected{% endif %}>Motorcycle</option>
+          <option value="bus" {% if filters.category == 'bus' %}selected{% endif %}>Bus</option>
+          <option value="truck" {% if filters.category == 'truck' %}selected{% endif %}>Truck</option>
+          <option value="bicycle" {% if filters.category == 'bicycle' %}selected{% endif %}>Bicycle</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small text-secondary">Specific Analysis</label>
+        <select name="analysis_id" class="form-select bg-dark-input">
+          <option value="">All Analyses</option>
+          {% for a in all_analyses %}
+            <option value="{{ a.pk }}" {% if filters.analysis_id == a.pk|stringformat:"s" %}selected{% endif %}>
+              #{{ a.pk }} - {{ a.video.title|truncatechars:24 }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-1">
+        <label class="form-label small text-secondary">Report</label>
+        <select name="granularity" class="form-select bg-dark-input">
+          <option value="hourly" {% if filters.granularity == 'hourly' %}selected{% endif %}>Hourly</option>
+          <option value="daily" {% if filters.granularity == 'daily' %}selected{% endif %}>Daily</option>
+          <option value="weekly" {% if filters.granularity == 'weekly' %}selected{% endif %}>Weekly</option>
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary flex-fill">Apply</button>
+        <a href="{% url 'analytics:traffic' %}" class="btn btn-outline-secondary">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Historical Comparison KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Filtered Vehicles ({{ filters.category|default:"All"|title }})</div>
+      <div class="kpi-value">{{ summary.total_vehicles }}</div>
+      <div class="small text-secondary">{{ summary.analyses_count }} analysis run(s)</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Avg Vehicles / Analysis</div>
+      <div class="kpi-value">{{ summary.filtered_avg_vehicles }}</div>
+      <div class="small text-secondary">Baseline avg: {{ summary.baseline_avg_vehicles }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Historical Variance</div>
+      <div class="kpi-value {% if summary.delta_pct > 0 %}text-info{% elif summary.delta_pct < 0 %}text-warning{% endif %}">
+        {% if summary.delta_pct > 0 %}+{% endif %}{{ summary.delta_pct }}%
+      </div>
+      <div class="small text-secondary">vs overall user baseline</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Average / Peak Density</div>
+      <div class="kpi-value">{{ summary.avg_density }} <span class="fs-6 text-secondary">/ {{ summary.peak_density }}</span></div>
+      <div class="small text-secondary">{{ summary.high_events }} high-density event(s)</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="card-dark h-100">
+      <div class="card-header">{{ filters.granularity|title }} Traffic Volume &amp; Density</div>
+      <div class="card-body">
+        {% if charts.time_labels %}
+          <div class="chart-box"><canvas id="analyticsTimeChart"></canvas></div>
+        {% else %}
+          <div class="empty-state">No records match your selected filters.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card-dark h-100">
+      <div class="card-header">Category Mix</div>
+      <div class="card-body">
+        {% if summary.all_vehicles > 0 %}
+          <div class="chart-box"><canvas id="analyticsCatChart"></canvas></div>
+        {% else %}
+          <div class="empty-state">No category data for current filter.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="card-dark">
+      <div class="card-header">Historical Analysis Comparison</div>
+      <div class="card-body">
+        {% if charts.comp_labels %}
+          <div class="chart-box"><canvas id="analyticsCompChart"></canvas></div>
+        {% else %}
+          <div class="empty-state">No analyses to compare.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{{ charts|json_script:"analyticsChartsData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const el = document.getElementById("analyticsChartsData");
+  if (!el) return;
+  const data = JSON.parse(el.textContent);
+
+  const timeEl = document.getElementById("analyticsTimeChart");
+  if (timeEl) {
+    new Chart(timeEl, {
+      type: "bar",
+      data: {
+        labels: data.time_labels,
+        datasets: [
+          {
+            label: "Vehicle Count",
+            data: data.time_totals,
+            backgroundColor: "rgba(59, 130, 246, 0.72)",
+            borderRadius: 4,
+            yAxisID: "y"
+          },
+          {
+            type: "line",
+            label: "Avg Density Score",
+            data: data.time_density,
+            borderColor: "#f59e0b",
+            tension: 0.3,
+            yAxisID: "y1"
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: { beginAtZero: true, position: "left" },
+          y1: { beginAtZero: true, max: 100, position: "right", grid: { drawOnChartArea: false } }
+        }
+      }
+    });
+  }
+
+  const catEl = document.getElementById("analyticsCatChart");
+  if (catEl) {
+    new Chart(catEl, {
+      type: "doughnut",
+      data: {
+        labels: ["Car", "Motorcycle", "Bus", "Truck", "Bicycle"],
+        datasets: [{
+          data: data.category_distribution,
+          backgroundColor: ["#3b82f6", "#10b981", "#6366f1", "#ef4444", "#f59e0b"],
+          borderColor: "#111827",
+          borderWidth: 2
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+    });
+  }
+
+  const compEl = document.getElementById("analyticsCompChart");
+  if (compEl) {
+    new Chart(compEl, {
+      type: "bar",
+      data: {
+        labels: data.comp_labels,
+        datasets: [{
+          label: "Vehicles Counted",
+          data: data.comp_values,
+          backgroundColor: "rgba(16, 185, 129, 0.7)",
+          borderRadius: 4
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+    });
+  }
+});
+</script>
+{% endblock %}
